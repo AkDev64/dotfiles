@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Okular (sandboxed)
+Name[pt_BR]=Okular (isolado)
+Comment=Open a PDF in Okular inside a bubblewrap sandbox (no network, no access to your home)
+Comment[pt_BR]=Abre PDF no Okular dentro de sandbox bubblewrap (sem rede, sem acesso ao seu $HOME)
+Exec=/home/adriano/.local/bin/okular-safe %f
+TryExec=/home/adriano/.local/bin/okular-safe
+Icon=okular
+Terminal=false
+StartupNotify=true
+Categories=Graphics;Viewer;Office;
+MimeType=application/pdf;application/epub+zip;application/postscript;image/vnd.djvu;application/x-mobipocket-ebook;

@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# pdf-scan-dir — roda o pdf-scan em TODOS os documentos de uma pasta,
+# incluindo subpastas, e mostra um resumo do que tem vetores de risco.
+# As opções podem vir antes ou depois das pastas.
+set -uo pipefail
+
+PROG="pdf-scan-dir"
+
+usage() {
+  cat <<'EOF'
+pdf-scan-dir — roda o pdf-scan em todos os documentos de uma pasta (recursivo).
+
+Uso:
+  pdf-scan-dir <pasta> [mais pastas...] [opções]
+
+Opções:
+  -e LISTA   extensões a incluir (separadas por vírgula). Padrão: pdf
+             Ex.:  pdf-scan-dir ~/Downloads -e pdf
+                   pdf-scan-dir ~/Docs -e pdf,PDF
+  -a         inclui TODOS os arquivos, sem filtrar por extensão
+             (só os que forem PDF de verdade são avaliados; o resto é listado
+              como "não-PDF" e ignorado)
+  -q         silencioso: só mostra arquivos com vetores de atenção
+  -j N       analisa N arquivos em paralelo (padrão: 1)
+  -h         esta ajuda
+
+Saída:  exit 0 = nada suspeito | exit 2 = algum arquivo com /JavaScript, /JS ou /Launch
+EOF
+  exit "${1:-0}"
+}
+
+command -v pdf-scan >/dev/null 2>&1 || { echo "$PROG: 'pdf-scan' não está no PATH" >&2; exit 1; }
+command -v find     >/dev/null 2>&1 || { echo "$PROG: 'find' não encontrado" >&2; exit 1; }
+
+# ---------- argumentos (opções em qualquer posição) ----------
+exts="pdf"; all=0; quiet=0; jobs=1
+dirs=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -e) exts="${2:-}"; shift 2 ;;
+    -e*) exts="${1#-e}"; shift ;;
+    -a) all=1; shift ;;
+    -q) quiet=1; shift ;;
+    -j) jobs="${2:-1}"; shift 2 ;;
+    -j*) jobs="${1#-j}"; shift ;;
+    -h|--help) usage 0 ;;
+    --) shift; while [ $# -gt 0 ]; do dirs+=("$1"); shift; done ;;
+    -*) echo "$PROG: opção desconhecida: $1" >&2; usage 1 ;;
+    *) dirs+=("$1"); shift ;;
+  esac
+done
+
+if [ "${#dirs[@]}" -eq 0 ]; then
+  echo "$PROG: informe a pasta. Ex.: $PROG ~/Downloads" >&2
+  usage 1
+fi
+case "$jobs" in ''|*[!0-9]*) jobs=1 ;; esac
+[ "$jobs" -ge 1 ] || jobs=1
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/pdf-scan-dir.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/out"
+: > "$tmp/results"
+
+# ---------- monta a lista de arquivos (NUL-separada) ----------
+list_files() {
+  local dir="$1"
+  if [ "$all" -eq 1 ]; then
+    find "$dir" -type f -print0
+  else
+    local pat=() e
+    local IFS=','
+    read -r -a __exts <<< "$exts"
+    for e in "${__exts[@]}"; do
+      e="${e#.}"; [ -n "$e" ] || continue
+      if [ "${#pat[@]}" -eq 0 ]; then pat=( -iname "*.$e" ); else pat+=( -o -iname "*.$e" ); fi
+    done
+    [ "${#pat[@]}" -gt 0 ] || { echo "$PROG: nenhuma extensão válida em '$exts'" >&2; exit 1; }
+    find "$dir" -type f \( "${pat[@]}" \) -print0
+  fi
+}
+
+: > "$tmp/list"
+for d in "${dirs[@]}"; do
+  if [ ! -d "$d" ]; then echo "$PROG: não é uma pasta (ignorando): $d" >&2; continue; fi
+  list_files "$d" >> "$tmp/list"
+done
+
+total=$(tr -cd '\0' < "$tmp/list" | wc -c)
+if [ "$total" -eq 0 ]; then
+  echo "$PROG: nenhum arquivo correspondente em: ${dirs[*]}"
+  [ "$all" -eq 1 ] && echo "  (filtro: todos os arquivos)" || echo "  (filtro de extensões: $exts — use -a para todos)"
+  exit 0
+fi
+
+echo "$PROG: analisando $total arquivo(s) em: ${dirs[*]}  [extensões: $([ "$all" -eq 1 ] && echo todas || echo "$exts"), paralelismo: $jobs]"
+echo
+
+# ---------- worker ----------
+run_one() {
+  local i="$1" f="$2" rc=0
+  if head -c 1024 -- "$f" 2>/dev/null | grep -aq '%PDF-'; then
+    pdf-scan "$f" > "$tmp/out/$i.log" 2>&1 || rc=$?
+  else
+    rc=99
+    printf 'Não é PDF — não avaliado pelo pdf-scan (extensão não é suficiente).\n' > "$tmp/out/$i.log"
+  fi
+  printf '%d %d\n' "$i" "$rc" >> "$tmp/results"
+}
+
+# ---------- varredura ----------
+declare -A name=()
+i=0; running=0
+while IFS= read -r -d '' f; do
+  i=$((i + 1))
+  name[$i]="$f"
+  printf '  [%d/%d] %s\n' "$i" "$total" "$f" >&2
+  run_one "$i" "$f" &
+  running=$((running + 1))
+  if [ "$running" -ge "$jobs" ]; then wait -n 2>/dev/null || wait; running=$((running - 1)); fi
+done < "$tmp/list"
+wait
+
+# ---------- resultado ----------
+nrisk=0; nerr=0; nclean=0; nother=0; risky=0
+riscos=(); erros=(); outros=()
+
+while read -r idx rc; do
+  [ -n "${idx:-}" ] || continue
+  f="${name[$idx]}"
+  case "$rc" in
+    2) nrisk=$((nrisk + 1)); risky=1; riscos+=("$f")
+       echo "### ATENÇÃO: $f"; sed 's/^/    /' "$tmp/out/$idx.log"; echo ;;
+    0) nclean=$((nclean + 1))
+       if [ "$quiet" -eq 0 ]; then echo "### ok: $f"; sed 's/^/    /' "$tmp/out/$idx.log"; echo; fi ;;
+    99) nother=$((nother + 1)); outros+=("$f")
+       if [ "$quiet" -eq 0 ]; then echo "### não-PDF (não avaliado): $f"; echo; fi ;;
+    *) nerr=$((nerr + 1)); erros+=("$f")
+       echo "### inconclusivo (rc=$rc): $f"; sed 's/^/    /' "$tmp/out/$idx.log"; echo ;;
+  esac
+done < <(sort -n -k1,1 "$tmp/results")
+
+# ---------- resumo ----------
+echo "==================================================================="
+echo "Resumo da varredura: ${dirs[*]}"
+echo "  avaliados (PDF):         $((nclean + nrisk + nerr))"
+echo "    limpos:                $nclean"
+echo "    com vetores de atenção: $nrisk"
+echo "    inconclusivos:         $nerr"
+echo "  não-PDF (ignorados):     $nother"
+if [ "$nrisk" -gt 0 ]; then
+  echo
+  echo "Arquivos que exigem cautela (abra em sandbox: okular-safe / firejail):"
+  printf '  - %s\n' "${riscos[@]}"
+fi
+if [ "$nerr" -gt 0 ]; then
+  echo
+  echo "Arquivos inconclusivos (PDF protegido/danificado — trate como suspeito):"
+  printf '  - %s\n' "${erros[@]}"
+fi
+
+if [ "$risky" -eq 1 ]; then
+  echo
+  echo "RESULTADO: há arquivo(s) com /JavaScript, /JS ou /Launch. Veja a lista acima."
+  exit 2
+fi
+exit 0

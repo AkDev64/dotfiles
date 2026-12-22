@@ -1,0 +1,14 @@
+com.bitwarden.desktop
+com.geekbench.Geekbench6
+com.github.IsmaelMartinez.teams_for_linux
+com.github.phase1geo.minder
+com.simplenote.Simplenote
+de.schmidhuberj.tubefeeder
+io.dbeaver.DBeaverCommunity
+io.github.benini.scid
+net.sourceforge.Chessx
+org.flameshot.Flameshot
+org.gaphor.Gaphor
+org.kde.kasts
+org.localsend.localsend_app
+us.zoom.Zoom

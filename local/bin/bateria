@@ -1,0 +1,42 @@
+#!/bin/bash
+# ============================================================
+#  bateria.sh — Bateria dos periféricos Bluetooth
+# ============================================================
+#  Mostra a carga dos periféricos Bluetooth pareados:
+#    - Teclado Gravity Air 65
+#    - Mouse HREBOS-760
+#    - Fones (JBL, Galaxy Buds, etc.)
+#
+#  Uso:  bateria
+#  Autor: pi (para Adriano) — 2026-10-25
+#  Nota:  [[Bateria dos Periféricos Bluetooth — Comando e Diagnóstico]]
+# ============================================================
+
+echo "🔋 Bateria dos periféricos Bluetooth"
+echo "─────────────────────────────────────"
+
+# 1. Dispositivos de entrada (teclado/mouse) via upower
+encontrado=0
+for dev in $(upower -e 2>/dev/null | grep -iE "keyboard|mouse"); do
+  model=$(upower -i "$dev" 2>/dev/null | grep -oP 'model:\s+\K.*')
+  pct=$(upower -i "$dev" 2>/dev/null | grep -oP 'percentage:\s+\K.*')
+  [ -n "$model" ] && printf "  %-30s %s\n" "$model" "$pct" && encontrado=1
+done
+
+# 2. Todos os pareados via bluetoothctl (pega fones e quem não está no upower)
+echo ""
+echo "── via bluetoothctl (todos os pareados com bateria) ──"
+for mac in $(bluetoothctl devices 2>/dev/null | awk '{print $2}'); do
+  info=$(bluetoothctl info "$mac" 2>/dev/null)
+  bat=$(echo "$info" | grep -oP 'Battery Percentage.*\(\K[0-9]+')
+  name=$(echo "$info" | grep -oP 'Name:\s+\K.*')
+  if [ -n "$bat" ]; then
+    printf "  %-30s %s%%\n" "$name" "$bat"
+    encontrado=1
+  fi
+done
+
+if [ "$encontrado" -eq 0 ]; then
+  echo "  (nenhum periférico reportando bateria no momento)"
+  echo "  Dica: os dispositivos precisam estar CONECTADOS para reportar."
+fi

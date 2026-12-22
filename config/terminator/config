@@ -1,0 +1,43 @@
+[global_config]
+  handle_size = 1
+  window_state = normal
+  borderless = False
+  tab_position = bottom
+  title_at_bottom = True
+[keybindings]
+  help = F12
+[profiles]
+  [[default]]
+    icon_bell = False
+    background_darkness = 0.43
+    background_type = transparent
+    background_image = /home/adriano/CheatSheet/Nasa/downloads/wallpaper1920x1080.jpg
+    background_image_mode = tiling
+    cursor_fg_color = "#5e5c64"
+    cursor_bg_color = "#20b52a"
+    cursor_color_default = False
+    font = MesloLGS NF 18
+    foreground_color = "#ebdbb2"
+    show_titlebar = False
+    scrollbar_position = hidden
+    scroll_on_output = True
+    scrollback_infinite = True
+    palette = "#000000:#cd0000:#00cd00:#cdcd00:#0000ee:#cd00cd:#00cdcd:#e5e5e5:#7f7f7f:#ff0000:#00ff00:#ffff00:#3584e4:#ff00ff:#00ffff:#ffffff"
+    use_system_font = False
+    use_theme_colors = True
+    bold_is_bright = True
+    copy_on_selection = True
+    title_transmit_fg_color = "#241f31"
+    title_transmit_bg_color = "#e66100"
+    title_receive_fg_color = "#241f31"
+    title_inactive_bg_color = "#e01b24"
+    title_use_system_font = False
+[layouts]
+  [[default]]
+    [[[window0]]]
+      type = Window
+      parent = ""
+    [[[child1]]]
+      type = Terminal
+      parent = window0
+[plugins]

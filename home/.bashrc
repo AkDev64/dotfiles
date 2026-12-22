@@ -1,7 +1,7 @@
 # Enable the subsequent settings only in interactive sessions
 case $- in
-  *i*) ;;
-    *) return;;
+*i*) ;;
+*) return ;;
 esac
 
 # Path to your oh-my-bash installation.
@@ -157,3 +157,52 @@ source "$OSH"/oh-my-bash.sh
 # Example aliases
 # alias bashconfig="mate ~/.bashrc"
 # alias ohmybash="mate ~/.oh-my-bash"
+
+eval "$(zoxide init bash)"
+eval "$(/usr/bin/mise activate bash)"
+. "$HOME/.cargo/env"
+
+# configuração para editor markdown do Akita
+source /home/adriano/.config/frankmd/fed.sh
+
+# opencode
+export PATH=/home/adriano/.opencode/bin:$PATH
+
+# Added by Antigravity CLI installer
+export PATH="/home/adriano/.local/bin:$PATH"
+
+# OpenRouter API key carregada de arquivo privado (chmod 600), nao inline
+[ -f "$HOME/.config/openrouter/api_key.sh" ] && . "$HOME/.config/openrouter/api_key.sh"
+
+# Chaves de IA (Google, Anthropic, ...) de arquivo privado (chmod 600), nao inline
+[ -f "$HOME/.config/ai/api_key.sh" ] && . "$HOME/.config/ai/api_key.sh"
+
+# ---- modelo de imagem para geraImg.sh (OpenRouter) -------------------
+# Default da variável MODELOIMAGEM. Para trocar, rode:
+#     source ~/listaModelos.sh
+# A escolha fica salva em ~/.config/geraImg/modelo.conf e é carregada abaixo.
+if [ -z "${MODELOIMAGEM:-}" ] && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/geraImg/modelo.conf" ]; then
+  . "${XDG_CONFIG_HOME:-$HOME/.config}/geraImg/modelo.conf"
+fi
+: "${MODELOIMAGEM:=google/gemini-3.1-flash-lite-image}"
+export MODELOIMAGEM
+
+# ---- Claude Code: API key da Anthropic ---------------------------------
+# A chave fica em arquivo privado (chmod 600) para nao expor no .bashrc.
+if [ -f "$HOME/.config/anthropic/api_key.sh" ]; then
+  . "$HOME/.config/anthropic/api_key.sh"
+fi
+
+#---Configuração do Agent Key SSH para todos os terminais usando Bash
+# Feito principalmente para usar o github sem ter que reiniciar o agent key toda vez
+#eval "$(ssh-agent -s)" >/dev/null
+#ssh-add ~/.ssh/id_ed25519 2>/dev/null
+
+# ---- Antigravity CLI: isolar da chave da Anthropic (nao consumir creditos pessoais)
+alias agy="env -u ANTHROPIC_API_KEY agy"
+
+# Trava do cofre ak3 (agentes abrem travados; ak3-vault destrava)
+[ -f "$HOME/.config/ak3-trava/shell.sh" ] && . "$HOME/.config/ak3-trava/shell.sh"
+
+# Octop
+export PATH="/home/adriano/.octop/bin:$PATH"

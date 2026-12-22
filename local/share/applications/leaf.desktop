@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Leaf
+GenericName=Markdown Viewer
+Comment=Leitor de Markdown no terminal
+Exec=terminator -x leaf %f
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;Viewer;
+MimeType=text/markdown;text/x-markdown;

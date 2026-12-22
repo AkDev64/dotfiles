@@ -1,0 +1,48 @@
+/* Grade compartilhada do rofi — usada pelo $mod+m (todos os apps) e pelo
+   $mod+Shift+m (favoritos). Mantém os dois com o mesmo visual.
+
+   Base: o tema tokyonight original, com os tamanhos ajustados para caberem
+   exatamente 4 linhas de 4 colunas nas telas de 1080p (o original era feito
+   para 4K e só mostrava 2 linhas).
+
+   Observação: o rofi decide quantas linhas mostrar sozinho, pela altura
+   disponível — as opções 'lines' / '-l' não mandam no modo grade. Quem
+   controla a grade é o tamanho das células. Se aparecerem 3 ou 5 linhas,
+   ajuste o 'padding' do mainbox e o 'size' do element-icon. */
+
+@theme "/usr/share/rofi/themes/tokyonight-fullscreen-4k.rasi"
+
+window {
+    /* imagem de fundo (recorte/estica para preencher a janela).
+       Troque o caminho ou use outra das 3 imagens de ~/img/iaGen/bg_degrade/ */
+    background-color: transparent;
+    background-image: url("/home/adriano/img/iaGen/bg_degrade/1.jpg", both);
+}
+
+configuration {
+    font: "sans 16";
+}
+
+mainbox {
+    padding: 90px 320px;
+    spacing: 24px;
+}
+
+inputbar {
+    padding: 14px 24px;
+}
+
+listview {
+    columns:       4;
+    fixed-columns: true;
+    spacing:       18px;
+}
+
+element {
+    padding: 18px 12px;
+    spacing: 10px;
+}
+
+element-icon {
+    size: 96px;
+}

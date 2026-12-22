@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Neovim
+GenericName=Text Editor
+Comment=Edit text files in Neovim (Terminator)
+Comment[pt_BR]=Edite arquivos de texto no Neovim (Terminator)
+TryExec=nvim
+Exec=terminator -x bash -ic "exec nvim \\"\\$@\\"" _ %F
+Terminal=false
+Type=Application
+Keywords=Text;editor;nvim;lazyvim;
+Icon=nvim
+Categories=Utility;TextEditor;
+StartupNotify=false
+MimeType=text/english;text/plain;text/markdown;text/x-markdown;text/x-makefile;text/x-c++hdr;text/x-c++src;text/x-chdr;text/x-csrc;text/x-c;text/x-c++;text/x-python;text/x-java;text/x-moc;text/x-pascal;text/x-tcl;text/x-tex;application/x-shellscript;application/json;application/x-yaml;text/yaml;application/toml;

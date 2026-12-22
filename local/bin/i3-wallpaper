@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# i3-wallpaper — seletor de papel de parede (rofi/dmenu + feh) para i3
+#
+# Uso:
+#   i3-wallpaper                  # escolhe imagens de $HOME/img
+#   i3-wallpaper /caminho/dir     # escolhe de outra pasta
+#   i3-wallpaper --session-only   # aplica só agora, sem gravar no config do i3
+#
+# Variáveis de ambiente:
+#   WALLPAPER_DIR       pasta base das imagens (padrão: $HOME/img)
+#   WALLPAPER_FEH_FLAG  modo do feh (padrão: --bg-fill)
+#   I3_CONFIG           caminho do config do i3
+#
+# Atalho no i3: $mod+Shift+b
+
+set -euo pipefail
+
+SESSION_ONLY=0
+if [[ "${1:-}" == "--session-only" ]]; then
+    SESSION_ONLY=1
+    shift
+fi
+
+DIR="${1:-${WALLPAPER_DIR:-$HOME/img}}"
+FEH_FLAG="${WALLPAPER_FEH_FLAG:---bg-fill}"
+I3_CONFIG="${I3_CONFIG:-$HOME/.config/i3/config}"
+
+if ! command -v feh >/dev/null 2>&1; then
+    notify-send -u critical "i3-wallpaper" "feh não encontrado. Instale com: sudo apt install feh" 2>/dev/null || true
+    exit 1
+fi
+
+if [[ ! -d "$DIR" ]]; then
+    notify-send -u critical "i3-wallpaper" "Pasta não encontrada: $DIR" 2>/dev/null || true
+    exit 1
+fi
+
+# Monta a lista de imagens (recursivo)
+if command -v fd >/dev/null 2>&1; then
+    mapfile -t imgs < <(fd -t f -e jpg -e jpeg -e png -e webp -e bmp -e gif . "$DIR" 2>/dev/null | sort)
+else
+    mapfile -t imgs < <(find "$DIR" -type f \
+        \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' \
+           -o -iname '*.webp' -o -iname '*.bmp' -o -iname '*.gif' \) 2>/dev/null | sort)
+fi
+
+if [[ ${#imgs[@]} -eq 0 ]]; then
+    notify-send "i3-wallpaper" "Nenhuma imagem encontrada em: $DIR" 2>/dev/null || true
+    exit 1
+fi
+
+# Seletor: rofi (com miniatura via XDG thumbnailer) ou dmenu
+if command -v rofi >/dev/null 2>&1; then
+    # Formato: "<rótulo>\0icon\x1fthumbnail://<caminho>"
+    # O rofi gera a miniatura pelo XDG thumbnailer e guarda em
+    # ~/.cache/thumbnails/ — nas próximas vezes reusa o cache (sem reprocessar).
+    #
+    # Rótulo exibido: as 3 últimas partes do caminho — pasta acima da pasta do
+    # arquivo, a pasta do arquivo e o nome do arquivo (ex.: iaGen/bgs/3.jpg).
+    declare -A __rofi_path __label_used
+
+    # Rótulo único para o caminho relativo informado
+    make_label() {
+        local rel="$1"
+        local -a p
+        IFS='/' read -r -a p <<< "$rel"
+        local n=${#p[@]}
+        local d s i label k
+        if (( n < 3 )); then d=$n; else d=3; fi
+        while :; do
+            s=$(( n - d ))
+            if (( s < 0 )); then s=0; fi
+            label=""
+            for (( i=s; i<n; i++ )); do
+                if [[ -z "$label" ]]; then label="${p[i]}"; else label+="/${p[i]}"; fi
+            done
+            if [[ -z "${__label_used[$label]:-}" ]]; then
+                __label_used[$label]=1
+                break
+            fi
+            if (( d >= n )); then              # não dá para detalhar mais: numera
+                k=2
+                while [[ -n "${__label_used["$label ($k)"]:-}" ]]; do k=$(( k + 1 )); done
+                label="$label ($k)"
+                __label_used[$label]=1
+                break
+            fi
+            d=$(( d + 1 ))
+        done
+        printf '%s' "$label"
+    }
+
+    tmp_list="$(mktemp)"
+    for img in "${imgs[@]}"; do
+        rel="${img#"$DIR"/}"
+        label="$(make_label "$rel")"
+        __rofi_path["$label"]="$img"
+        printf '%s\0icon\x1fthumbnail://%s\n' "$label" "$img"
+    done > "$tmp_list"
+
+    sel="$(rofi -dmenu -i -show-icons -p "Wallpaper" -input "$tmp_list")" || true
+    rm -f "$tmp_list"
+    # rótulo -> caminho absoluto
+    [[ -n "${sel:-}" && -n "${__rofi_path[$sel]:-}" ]] && sel="${__rofi_path[$sel]}"
+elif command -v dmenu >/dev/null 2>&1; then
+    sel="$(printf '%s\n' "${imgs[@]}" | dmenu -i -p "Wallpaper")" || true
+else
+    notify-send -u critical "i3-wallpaper" "Instale rofi ou dmenu" 2>/dev/null || true
+    exit 1
+fi
+
+# Garante que a seleção seja só o caminho puro (caso o rofi devolva a linha
+# inteira "texto" + "icon\x1fthumbnail://...", o bash remove o NUL e concatena)
+sel="${sel%%icon$'\x1f'*}"
+
+# Cancelou (Esc)
+[[ -z "${sel:-}" ]] && exit 0
+
+# Fallback: se por algum motivo vier relativo, recompõe com $DIR
+[[ "$sel" = /* ]] || sel="$DIR/$sel"
+
+# Aplica imediatamente
+feh "$FEH_FLAG" "$sel"
+
+# Grava no config do i3 para persistir entre sessões
+if [[ $SESSION_ONLY -eq 0 ]]; then
+    line="exec_always --no-startup-id feh $FEH_FLAG $sel"
+    if grep -q '^exec_always --no-startup-id feh ' "$I3_CONFIG" 2>/dev/null; then
+        # escapa & e | para o sed
+        esc="${line//&/\\&}"; esc="${esc//|/\\|}"
+        sed -i "s|^exec_always --no-startup-id feh .*|${esc}|" "$I3_CONFIG"
+    else
+        printf '\n# Papel de parede (feh)\n%s\n' "$line" >> "$I3_CONFIG"
+    fi
+fi
+
+notify-send "i3-wallpaper" "$(basename "$sel")" 2>/dev/null || true

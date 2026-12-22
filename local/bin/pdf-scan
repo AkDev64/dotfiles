@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# pdf-scan — pré-triagem de PDFs antes de abrir.
+# Sinaliza os vetores que costumam aparecer em PDFs maliciosos:
+#   /JavaScript /JS  -> script embutido
+#   /Launch          -> intenta executar um programa local
+#   /URI             -> links (com o destino)
+#   /OpenAction /AA  -> ação automática ao abrir a página/documento
+#   /EmbeddedFile    -> arquivos anexados
+#   /SubmitForm /GoToR /RichMedia /Movie /ImportData
+#   criptografia e PDF com senha
+#
+# Uso:  pdf-scan arquivo1.pdf [arquivo2.pdf ...]
+#
+# Observação: no SEU Okular o JavaScript é inerte (poppler sem motor JS),
+# mas o scanner serve para qualquer leitor e para você saber o que há dentro.
+set -uo pipefail
+
+if [ $# -lt 1 ]; then
+  echo "uso: pdf-scan <arquivo.pdf> [mais.pdf ...]" >&2
+  exit 1
+fi
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/pdf-scan.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+risk=0
+for f in "$@"; do
+  echo "================================================================"
+  echo "## $f"
+  if [ ! -f "$f" ]; then echo "   (não é um arquivo regular — pulando)"; continue; fi
+
+  # Resumo básico
+  if command -v pdfinfo >/dev/null && pdfinfo "$f" >/dev/null 2>&1; then
+    pdfinfo "$f" 2>/dev/null | grep -iE '^(Title|Creator|Producer|Pages|Encrypted|JavaScript|Tagged|Page size)' | sed 's/^/   /'
+  else
+    echo "   ⚠ não é um PDF válido (ou corrompido/protegido)"
+  fi
+
+  # Dump dos objetos para inspeção de ações
+  if command -v qpdf >/dev/null; then
+    du -h "$f" | sed 's/^/   tamanho: /'
+    if qpdf --qdf --object-streams=disable "$f" "$tmp/d.qdf" 2>/dev/null; then
+      # uma única passada sobre o dump, contando todos os vetores de interesse
+      declare -A C=()
+      while read -r n k; do [ -n "${k:-}" ] && C["$k"]="$n"; done < <(
+        grep -aoE '/(JavaScript|JS|Launch|OpenAction|AA|EmbeddedFile|SubmitForm|GoToR|RichMedia|Movie|ImportData|URI)\b' \
+          "$tmp/d.qdf" | sort | uniq -c
+      )
+      jsc=${C[/JavaScript]:-0}; jsk=${C[/JS]:-0}; lch=${C[/Launch]:-0}
+      for k in /JavaScript /JS /Launch /OpenAction /AA \
+               /EmbeddedFile /SubmitForm /GoToR /RichMedia /Movie /ImportData /URI; do
+        n=${C[$k]:-0}
+        if [ "$n" -gt 0 ]; then
+          case "$k" in
+            /URI|/OpenAction|/AA) tag="·";;      # comuns/inócuos
+            *) tag="⚠";;                         # atenção
+          esac
+          echo "   $tag $k : $n"
+        fi
+      done
+      # mostra destinos de links externos (domínios)
+      if grep -aq '/URI' "$tmp/d.qdf"; then
+        echo "   links externos (domínios):"
+        grep -aoE '/URI \([^)]*\)' "$tmp/d.qdf" \
+          | sed -E 's#.*://##; s#/.*##; s#\).*##' | sort -u | head -30 | sed 's/^/      /'
+      fi
+      # anexos embutidos: nomes
+      if grep -aq '/EmbeddedFile' "$tmp/d.qdf"; then
+        echo "   anexos embutidos:"
+        grep -aoE '/(UF|F) \([^)]*\)' "$tmp/d.qdf" | sort -u | head -10 | sed 's/^/      /'
+      fi
+      # sinaliza se houver JS/Launch (o que realmente importa)
+      if [ "$jsc" -gt 0 ] || [ "$jsk" -gt 0 ] || [ "$lch" -gt 0 ]; then
+        risk=1
+      fi
+    else
+      echo "   ⚠ qpdf não conseguiu ler (PDF protegido/estranho) — trate como suspeito"
+      risk=1
+    fi
+  fi
+
+  # Segunda opinião com pdfid (Didier Stevens), se instalado
+  if command -v pdfid.py >/dev/null; then
+    echo "   --- pdfid ---"
+    pdfid.py "$f" 2>/dev/null | grep -iE 'JavaScript|/JS|/Launch|OpenAction|/AA|EmbeddedFile|/URI|ObjStm|/Encrypt' | sed 's/^/      /'
+  fi
+done
+
+echo "================================================================"
+if [ "$risk" -eq 1 ]; then
+  echo "RESULTADO: foram encontrados vetores de atenção (/JavaScript, /JS ou /Launch)."
+  echo "           Abra esse arquivo em sandbox (okular-safe / firejail) ou numa VM."
+  exit 2
+else
+  echo "RESULTADO: nenhum /JavaScript, /JS ou /Launch encontrado."
+  echo "           Ainda assim, abra arquivos de origem desconhecida em sandbox."
+  exit 0
+fi

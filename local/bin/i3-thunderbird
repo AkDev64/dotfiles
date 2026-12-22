@@ -1,0 +1,118 @@
+#!/usr/bin/python3
+"""Alterna (abre / esconde no scratchpad / traz) o Thunderbird no i3 via Win+t.
+
+Modos:
+  i3-thunderbird                -> toggle (abre se não existir, esconde/mostra via scratchpad)
+  i3-thunderbird --start-hidden -> sobe no login já escondido no scratchpad (sem roubar foco)
+"""
+import json
+import re
+import subprocess
+import sys
+import time
+
+CLASS_RE = re.compile(r"^(org\.mozilla\.)?thunderbird$", re.IGNORECASE)
+IGNORED_ROLES = {"Msgcompose", "addressbook", "Preferences"}
+
+
+def get_tree():
+    raw = subprocess.check_output(["i3-msg", "-t", "get_tree"], text=True)
+    return json.loads(raw)
+
+
+def find_focused_ws(node, cur_ws=None):
+    if node.get("type") == "workspace":
+        cur_ws = node.get("name")
+    if node.get("focused"):
+        return cur_ws
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        res = find_focused_ws(child, cur_ws)
+        if res is not None:
+            return res
+    return None
+
+
+def find_thunderbird(node, cur_ws=None):
+    """Retorna (con_id, workspace_name) da janela principal do Thunderbird."""
+    matches = []
+
+    def walk(n, ws=None):
+        if n.get("type") == "workspace":
+            ws = n.get("name")
+        if n.get("window"):
+            props = n.get("window_properties") or {}
+            cls = props.get("class") or ""
+            role = props.get("window_role") or ""
+            if CLASS_RE.match(cls) and role not in IGNORED_ROLES:
+                # Prioriza janela principal (3pane)
+                priority = 0 if role == "3pane" else 1
+                matches.append((priority, n.get("id"), ws))
+        for child in n.get("nodes", []) + n.get("floating_nodes", []):
+            walk(child, ws)
+
+    walk(node, cur_ws)
+    if not matches:
+        return None, None
+    matches.sort(key=lambda item: item[0])
+    _, con_id, ws = matches[0]
+    return con_id, ws
+
+
+def i3(cmd):
+    subprocess.run(["i3-msg", cmd], check=False, stdout=subprocess.DEVNULL)
+
+
+def start_hidden():
+    con_id, _ = find_thunderbird(get_tree())
+    if con_id is not None:
+        return
+
+    subprocess.Popen(
+        ["thunderbird"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        con_id, ws = find_thunderbird(get_tree())
+        if con_id is not None:
+            if ws != "__i3_scratch":
+                i3(f"[con_id={con_id}] floating enable, resize set 88 ppt 88 ppt, move position center, move scratchpad")
+            return
+        time.sleep(0.25)
+
+
+def toggle():
+    tree = get_tree()
+    con_id, tb_ws = find_thunderbird(tree)
+
+    if con_id is None:
+        subprocess.Popen(
+            ["thunderbird"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return
+
+    if tb_ws == "__i3_scratch":
+        i3(f"[con_id={con_id}] scratchpad show, move position center")
+    else:
+        focused_ws = find_focused_ws(tree)
+        if tb_ws == focused_ws:
+            i3(f"[con_id={con_id}] move scratchpad")
+        else:
+            i3(f"[con_id={con_id}] move scratchpad, scratchpad show, move position center")
+
+
+def main():
+    if "--start-hidden" in sys.argv[1:]:
+        start_hidden()
+    else:
+        toggle()
+
+
+if __name__ == "__main__":
+    main()

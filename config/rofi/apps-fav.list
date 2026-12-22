@@ -1,0 +1,29 @@
+# Menu "Favoritos" do rofi — grade 4x4 (16 apps).
+#
+# Formato de cada linha:
+#     arquivo.desktop            mostra o nome do próprio .desktop
+#     arquivo.desktop | Rótulo   mostra "Rótulo" no lugar
+#
+# Os .desktop ficam em /usr/share/applications.
+# Linhas vazias e começando com '#' são ignoradas.
+# A ordem exibida é alfabética (veja o apps-fav.sh para mudar isso).
+
+firefox.desktop                  | Firefox
+terminator.desktop               | Terminal
+thunar.desktop                   | Arquivos
+code-oss.desktop                 | VSCode
+
+cursor.desktop                   | Cursor
+com.anthropic.Claude.desktop     | Claude
+org.mozilla.Thunderbird.desktop  | Thunderbird
+discord.desktop                  | Discord
+
+com.obsproject.Studio.desktop    | OBS
+libreoffice-writer.desktop       | Writer
+org.gnome.Evince.desktop         | PDF
+org.xfce.mousepad.desktop        | Notas
+
+gimp.desktop                     | GIMP
+org.xfce.ristretto.desktop       | Imagens
+galculator.desktop               | Calculadora
+xfce4-screenshooter.desktop      | Print

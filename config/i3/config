@@ -34,6 +34,16 @@ exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock --nofork
 # and nm-applet is a desktop environment-independent system tray GUI for it.
 exec --no-startup-id nm-applet
 
+# Agente de autenticação Polkit (necessário para Timeshift, GParted, Pamac etc.)
+exec --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+
+# Thunderbird em segundo plano no scratchpad (toggle com Win+t)
+exec --no-startup-id /home/adriano/.local/bin/i3-thunderbird --start-hidden
+
+# Detecta hotplug do monitor externo (HDMI) e configura via xrandr
+# sem precisar de logout/login.
+exec --no-startup-id ~/.config/i3/monitor-hotplug.sh
+
 # Use pactl to adjust volume in PulseAudio.
 set $refresh_i3status killall -SIGUSR1 i3status
 bindsym XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ +10% && $refresh_i3status
@@ -57,9 +67,15 @@ bindsym $mod+Shift+q kill
 # start dmenu (a program launcher)
 bindsym $mod+d exec --no-startup-id dmenu_run
 bindsym $mod+m exec --no-startup-id rofi -show drun
+# menu reduzido: só os apps em ~/.config/rofi/apps-fav.list
+bindsym $mod+Shift+m exec --no-startup-id /home/adriano/.config/rofi/apps-fav.sh
 
 # start firefox 
 bindsym $mod+b exec firefox
+bindsym $mod+Shift+b exec --no-startup-id /home/adriano/.local/bin/i3-wallpaper /home/adriano/img/NewWallpapers
+
+# Alterna o monitor externo entre esquerda e direita
+bindsym $mod+p exec --no-startup-id ~/.config/i3/monitor-side.sh toggle
 
 # start thunar file manager 
 bindsym $mod+z exec thunar 
@@ -103,8 +119,13 @@ bindsym $mod+v split v
 # enter fullscreen mode for the focused container
 bindsym $mod+f fullscreen toggle
 
+# Agente do sistema (agy) em janela flutuante centralizada (toggle com Win+s)
+bindsym $mod+s exec --no-startup-id /home/adriano/.local/bin/i3-agente-sistema
+# Thunderbird em segundo plano no scratchpad (toggle com Win+t)
+bindsym $mod+t exec --no-startup-id /home/adriano/.local/bin/i3-thunderbird
+
 # change container layout (stacked, tabbed, toggle split)
-bindsym $mod+s layout stacking
+# bindsym $mod+s layout stacking  # substituído pelo atalho Win+s do agente do sistema
 bindsym $mod+w layout tabbed
 bindsym $mod+e layout toggle split
 
@@ -166,6 +187,36 @@ bindsym $mod+Shift+r restart
 # exit i3 (logs you out of your X session)
 bindsym $mod+Shift+e exec "i3-nagbar -t warning -m 'You pressed the exit shortcut. Do you really want to exit i3? This will end your X session.' -B 'Yes, exit i3' 'i3-msg exit'"
 
+# ---------------------------------------------------------------------------
+# Bloqueio de tela manual (i3lock)
+#   Ctrl+ç  ->  trava a tela na hora.
+#   Depois disso, QUALQUER tecla faz aparecer o campo de senha; digite a sua
+#   senha de usuário e Enter para voltar.
+#
+# Sobre a imagem (-i) e o --tiling (-t):
+#   lock.png é 1920x1080 (16:9). Com --tiling ela é repetida pela tela virtual,
+#   então aparece INTEIRA em cada monitor — no seu caso, os dois 1920x1080
+#   (HDMI-1 + eDP-1). Se você desconectar o monitor externo, continua certa.
+#   Para trocar o fundo, regenere o arquivo (ou use -c rrggbb no lugar de -i).
+#
+# Flags: -e ignora senha vazia (Enter sem digitar nada) | -f mostra o nº de
+#        tentativas erradas.
+#
+# Regerar a imagem a partir do papel de parede:
+#   magick "$HOME/img/Baixados/XFCE Desktop Wallpaper 33 4K With Logo.png" \
+#          -resize 1920x1080! -strip ~/.config/i3/lock.png
+bindsym Control+ccedilla exec --no-startup-id i3lock -i /home/adriano/.config/i3/lock.png -t -e -f
+
+# ---------------------------------------------------------------------------
+# Captura de tela (Flameshot via Flatpak)
+#   Print       -> seleciona uma área e abre o editor (copiar/salvar/anotar)
+#   Shift+Print -> captura a tela inteira e copia para a área de transferência
+#   Ctrl+Print  -> repete a última seleção de área
+# No editor do Flameshot: Ctrl+C copia, Ctrl+S salva, Esc cancela.
+bindsym Print exec --no-startup-id flatpak run org.flameshot.Flameshot gui
+bindsym Shift+Print exec --no-startup-id flatpak run org.flameshot.Flameshot full -c
+bindsym Control+Print exec --no-startup-id flatpak run org.flameshot.Flameshot gui --last-region
+
 # resize window (you can also use the mouse for that)
 mode "resize" {
         # These bindings trigger as soon as you enter the resize mode
@@ -212,7 +263,11 @@ default_floating_border pixel 4
 
 # Garante borda no Terminator mesmo que o app peça "borderless"
 # (o Terminator grava _MOTIF_WM_HINTS de "sem decoração" quando borderless=True)
-for_window [class="Terminator"] border pixel 4
+for_window [class="Terminator"] border pixel 6
+# Janela flutuante suspensa do Agente do Sistema (agy via Win+s)
+for_window [window_role="^agente-sistema$"] floating enable, resize set 72 ppt 78 ppt, move position center, border pixel 4
+# Thunderbird principal flutuante centralizado (scratchpad via Win+t)
+for_window [class="(?i)^(org\.mozilla\.)?thunderbird$" window_role="^3pane$"] floating enable, resize set 88 ppt 88 ppt, move position center
 
 # Se preferir remover COMPLETAMENTE as bordas e títulos, use "none":
 # default_border none
@@ -228,10 +283,20 @@ gaps outer 5
 #      Por isso ela deve ser igual a 1a coluna.
 
 # Janela ATIVA -> borda LARANJA
-client.focused          #FF6600 #285577 #ffffff #2e9ef4   #FF6600
+client.focused          #f00903 #285577 #ffffff #2e9ef4   #f00903
 # Demais janelas (inativa / sem foco) -> borda AZUL NAVY
 client.focused_inactive #001F3F #5f676a #ffffff #484e50   #001F3F
 client.unfocused        #001F3F #222222 #888888 #292d2e   #001F3F
 # Urgente -> mantém borda laranja, mas fundo vermelho para chamar atenção
 client.urgent           #FF6600 #900000 #ffffff #900000   #FF6600
+
+# ---------------------------------------------------------------------------
+# Papel de parede (feh)
+# Executa sempre (inclusive no reload do i3) e preenche a tela cortando o excesso.
+exec_always --no-startup-id feh --bg-fill /home/adriano/img/NewWallpapers/wallhaven-471vyo_1920x1080.png
+
+# Menu de escolha do papel de parede ao iniciar a sessão.
+# --session-only => aplica só nesta sessão (não altera o padrão acima).
+# Se você cancelar (Esc), permanece o papel de parede padrão.
+exec --no-startup-id /home/adriano/.local/bin/i3-wallpaper --session-only /home/adriano/img/NewWallpapers
 

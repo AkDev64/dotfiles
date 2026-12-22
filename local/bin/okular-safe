@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# okular-safe — abre um PDF no Okular dentro de um sandbox bubblewrap.
+# Objetivo: mesmo que um PDF explore uma falha do parser (poppler), o processo
+# fica sem rede, sem acesso ao resto do $HOME e com o PDF em modo somente-leitura.
+#
+# Uso:  okular-safe arquivo.pdf
+#
+# Isolamento aplicado:
+#   - sem rede (--unshare-net)
+#   - namespace de PID próprio (--unshare-pid)
+#   - $HOME exposto apenas em ~/.config e ~/.local/share (leitura) e ~/.cache (escrita)
+#   - o PDF é montado SOMENTE-LEITURA
+#   - anotações do Okular vão para ~/.cache/okular-safe/docdata
+set -euo pipefail
+
+if [ $# -lt 1 ]; then
+  echo "uso: okular-safe <arquivo.pdf|arquivo.epub|...>" >&2
+  exit 1
+fi
+
+f="$(readlink -f -- "$1")"
+if [ ! -e "$f" ]; then
+  echo "okular-safe: arquivo não encontrado: $1" >&2
+  exit 1
+fi
+
+uid="$(id -u)"
+docdata="$HOME/.cache/okular-safe/docdata"
+mkdir -p "$docdata"
+
+exec bwrap \
+  --ro-bind /usr /usr \
+  --symlink usr/lib /lib \
+  --symlink usr/lib /lib64 \
+  --symlink usr/bin /bin \
+  --symlink usr/sbin /sbin \
+  --ro-bind /etc /etc \
+  --proc /proc \
+  --dev /dev \
+  --tmpfs /dev/shm \
+  --bind /tmp /tmp \
+  --bind "/run/user/$uid" "/run/user/$uid" \
+  --setenv DISPLAY "${DISPLAY:-}" \
+  --setenv WAYLAND_DISPLAY "${WAYLAND_DISPLAY:-}" \
+  --setenv XDG_RUNTIME_DIR "/run/user/$uid" \
+  --ro-bind-try "$HOME/.Xauthority" "$HOME/.Xauthority" \
+  --ro-bind "$HOME/.config" "$HOME/.config" \
+  --ro-bind "$HOME/.local/share" "$HOME/.local/share" \
+  --bind "$HOME/.cache" "$HOME/.cache" \
+  --bind "$docdata" "$HOME/.local/share/okular/docdata" \
+  --unshare-net \
+  --unshare-pid \
+  --die-with-parent \
+  --ro-bind "$f" "$f" \
+  /usr/bin/okular "$f"
